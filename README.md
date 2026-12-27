@@ -5,101 +5,9 @@ Hệ thống quản lý bệnh viện được xây dựng với .NET 8 và Next
 
 ## 🚀 Cách chạy dự án với Docker
 
-### Bước 1: Chuẩn bị
+Xem [deploy.md](./deploy.md) để cấu hình `.env`, mạng với service xếp lịch cổng `8000`, khởi động Compose và thêm hostname vào Cloudflare Tunnel.
 
-```bash
-# Clone dự án
-git clone https://github.com/dont-wait/hospital-management-system.git
-cd hospital-management-system
-
-# Copy và chỉnh sửa file môi trường
-copy .env.example .env
-```
-
-### Bước 2: Cấu hình .env
-
-Mở file `.env` và thay đổi mật khẩu (nếu muốn):
-
-```env
-SQLSERVER_PASSWORD=YourStrong@Password123
-REDIS_PASSWORD=YourRedisPassword123
-JWT_SECRET_KEY=Your-Super-Secret-Key-Min-32-Characters-Long-12345678
-```
-
-### Bước 3: Khởi động Docker
-
-```bash
-docker-compose up -d --build
-```
-
-### Bước 4: Truy cập ứng dụng
-
-- **Frontend**: http://localhost:3000
-- **Backend API**: http://localhost:5000
-- **Swagger UI**: http://localhost:5000/swagger
-
-### Tài khoản mặc định
-
-- **Admin**: admin@hospital.com / Admin@123
-- **Doctor**: doctor@hospital.com / Doctor@123
-- **Patient**: patient@hospital.com / Patient@123
-
-## 🛑 Dừng hệ thống
-
-```bash
-# Dừng containers
-docker-compose stop
-
-# Dừng và xóa containers
-docker-compose down
-
-# Xóa cả data (database, cache)
-docker-compose down -v
-```
-
-## 📋 Kiểm tra logs
-
-```bash
-# Xem tất cả logs
-docker-compose logs -f
-
-# Xem log từng service
-docker-compose logs -f backend
-docker-compose logs -f frontend
-docker-compose logs -f sqlserver
-docker-compose logs -f redis
-```
-
-## 🔧 Xử lý lỗi
-
-### Port đã được sử dụng
-```bash
-# Kiểm tra process đang dùng port
-netstat -ano | findstr :3000
-netstat -ano | findstr :5000
-
-# Kill process (thay <PID> bằng số process ID)
-taskkill /PID <PID> /F
-```
-
-### Khởi động lại services
-```bash
-docker-compose restart
-```
-
-### Xem trạng thái containers
-```bash
-docker-compose ps
-```
-
-## 📖 Hướng dẫn chi tiết
-
-Xem file [DOCKER-GUIDE.md](./DOCKER-GUIDE.md) để biết thêm:
-- Các lệnh Docker nâng cao
-- Troubleshooting chi tiết
-- Production deployment
-- Backup và restore
-- Security best practices
+Frontend chỉ được publish trên loopback VPS tại `http://127.0.0.1:3003`. Backend, SQL Server và Redis dùng mạng Docker nội bộ; không truy cập qua port của VPS.
 
 ## 🛠️ Tech Stack
 
@@ -135,7 +43,7 @@ hospital-management-system/
 │   └── Infrastructure/
 ├── docker-compose.yml   # Full stack
 ├── .env.example        # Environment template
-└── DOCKER-GUIDE.md     # Hướng dẫn chi tiết
+└── deploy.md           # Hướng dẫn deploy trên VPS
 ```
 
 ## 📦 Files cần thiết để chạy Docker
