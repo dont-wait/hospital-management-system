@@ -34,7 +34,7 @@ public class ScheduleServerlessService : IScheduleServerlessService
 
     public async Task<JsonElement> RunAsync(object requestBody)
     {
-        var response = await _http.PostAsJsonAsync(_runEndpoint, requestBody);
+        var response = await _http.PostAsJsonAsync("/api/v1/schedules/run", requestBody);
         if (!response.IsSuccessStatusCode)
         {
             var errorBody = await response.Content.ReadAsStringAsync();
