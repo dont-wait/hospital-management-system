@@ -3,18 +3,15 @@ services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: hospital-sqlserver
-    ports:
-      - "1433:1433"
     environment:
-      SA_PASSWORD: "${SQLSERVER_PASSWORD}"
+      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:?Set SQLSERVER_PASSWORD}"
       ACCEPT_EULA: "Y"
     volumes:
       - sql_data:/var/opt/mssql
-      - ./server/init-database.sql:/docker-entrypoint-initdb.d/init.sql
     networks:
       - hospital-network
     healthcheck:
-      test: /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "$${SA_PASSWORD}" -Q "SELECT 1" || exit 1
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'SELECT 1'"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -24,13 +21,13 @@ services:
   redis:
     image: redis:7-alpine
     container_name: hospital-redis
-    ports:
-      - "6379:6379"
-    command: redis-server --requirepass "${REDIS_PASSWORD}"
+    environment:
+      REDISCLI_AUTH: "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"]
     networks:
       - hospital-network
     healthcheck:
-      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      test: ["CMD-SHELL", "redis-cli --raw PING | grep -qx PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -41,26 +38,41 @@ services:
       context: ./server
       dockerfile: Dockerfile
     container_name: hospital-backend
-    ports:
-      - "5000:5000"
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ASPNETCORE_URLS=http://+:5000
-      - ConnectionStrings__SqlServerDb=Server=sqlserver,1433;Database=Hospital;User Id=sa;Password=${SQLSERVER_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true
-      - ConnectionStrings__RedisConnection=redis:6379,password=${REDIS_PASSWORD:-YourRedisPassword123}
+      - Logging__LogLevel__Default
+      - Logging__LogLevel__Microsoft.AspNetCore
+      - AllowedHosts
+      - DatabaseProvider=SqlServer
+      - ConnectionStrings__SqlServerDb=Server=sqlserver,1433;Database=Hospital;User Id=sa;Password=${SQLSERVER_PASSWORD:?Set SQLSERVER_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true
+      - ConnectionStrings__OracleDb
+      - ConnectionStrings__Redis=redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      - ServerlessService__BaseUrl=http://scheduler:8000
+      - ServerlessService__RunEndpoint
+      - ServerlessService__ProgressEndpointTemplate=/api/v1/schedules/progress/{request_id}
+      - ServerlessService__ScheduleEndpointTemplate=/api/v1/schedules/jobs/{request_id}/schedule
+      - ServerlessService__MetricsEndpointTemplate=/api/v1/schedules/jobs/{request_id}/metrics
       - JwtSettings__Issuer=hospital.api
       - JwtSettings__Audience=hospital.frontend
-      - JwtSettings__Key=${JWT_SECRET_KEY}
+      - JwtSettings__Key=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
       - JwtSettings__ExpiryMinutes=60
-      - EmailSettings__Provider=${EMAIL_PROVIDER:-SendGrid}
-      - EmailSettings__Smtp__Host=${SMTP_HOST:-smtp.gmail.com}
-      - EmailSettings__Smtp__Port=${SMTP_PORT:-587}
-      - EmailSettings__Smtp__Username=${SMTP_USERNAME}
-      - EmailSettings__Smtp__Password=${SMTP_PASSWORD}
-      - EmailSettings__Smtp__From=${SMTP_FROM}
-      - EmailSettings__SendGrid__ApiKey=${SENDGRID_API_KEY}
-      - EmailSettings__SendGrid__SenderEmail=${SENDGRID_SENDER_EMAIL}
-      - EmailSettings__SendGrid__SenderName=${SENDGRID_SENDER_NAME:-Hospital Management}
+      - EmailSettings__Provider=${EmailSettings__Provider:-${EMAIL_PROVIDER:-SendGrid}}
+      - EmailSettings__Smtp__Host=${EmailSettings__Smtp__Host:-${SMTP_HOST:-smtp.gmail.com}}
+      - EmailSettings__Smtp__Port=${EmailSettings__Smtp__Port:-${SMTP_PORT:-587}}
+      - EmailSettings__Smtp__Username=${EmailSettings__Smtp__Username:-${SMTP_USERNAME:-}}
+      - EmailSettings__Smtp__Password=${EmailSettings__Smtp__Password:-${SMTP_PASSWORD:-}}
+      - EmailSettings__Smtp__From=${EmailSettings__Smtp__From:-${SMTP_FROM:-}}
+      - EmailSettings__SendGrid__ApiKey=${EmailSettings__SendGrid__ApiKey:-${SENDGRID_API_KEY:-}}
+      - EmailSettings__SendGrid__SenderEmail=${EmailSettings__SendGrid__SenderEmail:-${SENDGRID_SENDER_EMAIL:-}}
+      - EmailSettings__SendGrid__SenderName=${EmailSettings__SendGrid__SenderName:-${SENDGRID_SENDER_NAME:-Hospital Management}}
+      - SendGrid__ApiKey
+      - SendGrid__SenderEmail
+      - SendGrid__SenderName
+      - S3__BucketName
+      - S3__ExpiresInMinutes
+      - S3__AccessKey
+      - S3__SecretKey
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -81,13 +93,14 @@ services:
     build:
       context: ./client
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api
     container_name: hospital-frontend
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3003:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=http://localhost:5000
-      - NEXT_PUBLIC_APP_NAME=Hospital Management System
+      - API_INTERNAL_URL=http://backend:5000/api
     depends_on:
       backend:
         condition: service_healthy
@@ -101,4 +114,5 @@ volumes:
 
 networks:
   hospital-network:
-    driver: bridge
+    name: hospital-network
+    external: true

@@ -7,9 +7,9 @@ import axios, {
 import { ToastDefaultConfig } from "@/config";
 import { AuthErrorResponse, ApiResponse } from "@/types";
 
-const createBaseInstance = (): AxiosInstance => {
+const createBaseInstance = (baseURL = process.env.NEXT_PUBLIC_API_URL): AxiosInstance => {
     return axios.create({
-        baseURL: process.env.NEXT_PUBLIC_API_URL,
+        baseURL,
         headers: {
             "Content-Type": "application/json",
             "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -92,14 +92,14 @@ const attachInterceptors = (
     );
 };
 
-const createApiInstance = (withToast: boolean) => {
-    const instance = createBaseInstance();
+const createApiInstance = (withToast: boolean, baseURL?: string) => {
+    const instance = createBaseInstance(baseURL);
     attachInterceptors(instance, { withToast });
     return instance;
 };
 
 export const api = createApiInstance(true);
-export const apiSSR = createApiInstance(false);
+export const apiSSR = createApiInstance(false, process.env.API_INTERNAL_URL);
 
 export const getConfig = (token?: string): AxiosRequestConfig => {
     return token

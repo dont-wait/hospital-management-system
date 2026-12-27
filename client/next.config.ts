@@ -53,6 +53,25 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
 
+  async rewrites() {
+    if (process.env.NEXT_PUBLIC_API_URL !== "/api") return [];
+
+    return [
+      {
+        source: "/api/:path*",
+        destination: "http://backend:5000/api/:path*"
+      },
+      {
+        source: "/notificationHub/:path*",
+        destination: "http://backend:5000/notificationHub/:path*"
+      },
+      {
+        source: "/schedulingHub/:path*",
+        destination: "http://backend:5000/schedulingHub/:path*"
+      }
+    ];
+  },
+
   // Environment variables
   env: {
     NEXT_PUBLIC_API_BASE_URL:
