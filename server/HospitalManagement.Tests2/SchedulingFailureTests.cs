@@ -55,13 +55,7 @@ public class SchedulingFailureTests
         hub.Setup(x => x.Clients.Group(request.RequestedBy.ToString())).Returns(client.Object);
 
         var employees = Mock.Of<IEmployeeRepository>();
-        using var services = new ServiceCollection()
-            .AddSingleton(requests.Object)
-            .AddSingleton(serverless.Object)
-            .AddSingleton(Mock.Of<IRoomRepository>())
-            .AddSingleton(Mock.Of<ITaskItemService>())
-            .AddSingleton(new SignalRService(Mock.Of<IHubContext<NotificationHub>>(), hub.Object))
-            .BuildServiceProvider();
+        using var services = CreateWorkerServices(requests.Object, serverless.Object, employees, hub.Object, Mock.Of<IRoomRepository>());
         var job = new AutoSchedulingHangfireJob(services.GetRequiredService<IServiceScopeFactory>(), employees,
             Mock.Of<IBackgroundJobClient>(), NullLogger<AutoSchedulingHangfireJob>.Instance);
 
@@ -137,14 +131,7 @@ public class SchedulingFailureTests
         rooms.Setup(x => x.GetRoomByDepartmentIdAsync(1)).ReturnsAsync(new List<Room>());
 
         var employees = Mock.Of<IEmployeeRepository>();
-        using var services = new ServiceCollection()
-            .AddSingleton(requests.Object)
-            .AddSingleton(serverless.Object)
-            .AddSingleton(rooms.Object)
-            .AddSingleton(Mock.Of<ITaskItemService>())
-            .AddSingleton(employees)
-            .AddSingleton(new SignalRService(Mock.Of<IHubContext<NotificationHub>>(), hub.Object))
-            .BuildServiceProvider();
+        using var services = CreateWorkerServices(requests.Object, serverless.Object, employees, hub.Object, rooms.Object);
         var job = new AutoSchedulingHangfireJob(services.GetRequiredService<IServiceScopeFactory>(), employees,
             Mock.Of<IBackgroundJobClient>(), NullLogger<AutoSchedulingHangfireJob>.Instance);
 
@@ -156,6 +143,18 @@ public class SchedulingFailureTests
         var result = Assert.IsType<ContentResult>(await controller.GetAutoScheduleResult("1"));
         Assert.Equal(schedule.GetRawText(), result.Content);
     }
+
+    private static ServiceProvider CreateWorkerServices(
+        IScheduleRequestRepository requests, IScheduleServerlessService serverless, IEmployeeRepository employees,
+        IHubContext<SchedulingHub> hub, IRoomRepository rooms) =>
+        new ServiceCollection()
+            .AddSingleton(requests)
+            .AddSingleton(serverless)
+            .AddSingleton(employees)
+            .AddSingleton(rooms)
+            .AddSingleton(Mock.Of<ITaskItemService>())
+            .AddSingleton(new SignalRService(Mock.Of<IHubContext<NotificationHub>>(), hub))
+            .BuildServiceProvider();
 
     private static ScheduleController CreateController(IScheduleRequestRepository requests, IScheduleServerlessService serverless,
         IEmployeeRepository employees, string role) => new(Mock.Of<ITaskItemService>(), requests, Mock.Of<IAutoSchedulingBackgroundService>(),

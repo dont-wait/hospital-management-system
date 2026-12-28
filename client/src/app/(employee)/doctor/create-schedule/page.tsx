@@ -106,25 +106,7 @@ export default function CreateSchedulePage() {
 		toast.error(message || "Xếp lịch thất bại");
 	}, [stopPolling]);
 
-	const applyProgress = useCallback(async (
-		id: string,
-		status: string | undefined,
-		percent: number,
-		message?: string | null,
-		restoring = false,
-	) => {
-		if (requestIdRef.current !== id || terminalStatusRef.current) return;
-
-		setProgressPercent(Number.isFinite(percent) ? Math.min(Math.max(percent, 0), 100) : 0);
-		setProgressMessage(message || "Đang xử lý xếp lịch...");
-
-		const state = status?.toLowerCase();
-		if (state === "failed") {
-			finishFailed(message);
-			return;
-		}
-		if (state !== "completed") return;
-
+	const finishCompleted = useCallback(async (id: string, restoring?: boolean) => {
 		terminalStatusRef.current = "completed";
 		try {
 			const schedule = await ScheduleService.getSchedule(id);
@@ -148,7 +130,27 @@ export default function CreateSchedulePage() {
 			terminalStatusRef.current = null;
 			setProgressMessage("Đã hoàn tất xử lý, đang chờ dữ liệu lịch sẵn sàng...");
 		}
-	}, [finishFailed, stopPolling]);
+	}, [stopPolling]);
+
+	const applyProgress = useCallback((
+		id: string,
+		status: string | undefined,
+		percent: number,
+		message?: string | null,
+		restoring?: boolean,
+	) => {
+		if (requestIdRef.current !== id || terminalStatusRef.current) return;
+
+		setProgressPercent(Number.isFinite(percent) ? Math.min(Math.max(percent, 0), 100) : 0);
+		setProgressMessage(message || "Đang xử lý xếp lịch...");
+
+		const state = status?.toLowerCase();
+		if (state === "failed") {
+			finishFailed(message);
+		} else if (state === "completed") {
+			return finishCompleted(id, restoring);
+		}
+	}, [finishCompleted, finishFailed]);
 
 	const startRealtimeTracking = useCallback((id: string, restoring = false) => {
 		terminalStatusRef.current = null;
