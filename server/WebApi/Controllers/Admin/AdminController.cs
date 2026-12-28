@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Application.Common.DTOs;
 using Application.Common.Utils;
 
 namespace WebApi.Controllers.Admin;
@@ -9,14 +10,33 @@ namespace WebApi.Controllers.Admin;
 public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
-    private readonly IEmployeeAccountService _employeeAccountService;
     private readonly IUserAccountService _userAccountService;
+    private readonly ILogger<AdminController> _logger;
 
-    public AdminController(IAdminService adminService, IEmployeeAccountService employeeAccountService, IUserAccountService userAccountService)
+    public AdminController(IAdminService adminService, IUserAccountService userAccountService, ILogger<AdminController> logger)
     {
         _adminService = adminService;
-        _employeeAccountService = employeeAccountService;
         _userAccountService = userAccountService;
+        _logger = logger;
+    }
+
+    [HttpGet("dashboard")]
+    [Authorize(Roles = "admin")]
+    public async Task<IActionResult> GetDashboardAsync()
+    {
+        try
+        {
+            var result = await _adminService.GetDashboardAsync();
+            if (!result.IsSuccess)
+                return new JsonResult(new ApiResponse<ResponseAdminDashboardDTO>(500, result.Message)) { StatusCode = 500 };
+
+            return new JsonResult(new ApiResponse<ResponseAdminDashboardDTO>(200, "Lấy số liệu dashboard thành công", result.Data)) { StatusCode = 200 };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not return the admin dashboard.");
+            return new JsonResult(new ApiResponse<ResponseAdminDashboardDTO>(500, "Không thể tải số liệu dashboard.")) { StatusCode = 500 };
+        }
     }
 
     [HttpGet("patients")]

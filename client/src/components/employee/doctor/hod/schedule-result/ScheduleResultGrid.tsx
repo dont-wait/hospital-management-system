@@ -184,7 +184,7 @@ const ScheduleResultGrid = Object.assign(
                   {visibleWeekDates.map((date, index) => (
                     <th key={date || `placeholder-${index}`} className="border-border w-32 border px-3 py-2 text-center">
                       {date ? formatWeekdayLong(date) : ""}
-                      <div className="text-muted-foreground font-mono text-xs">{date}</div>
+                      <div className="text-muted-foreground text-xs tabular-nums">{date}</div>
                     </th>
                   ))}
                 </tr>
@@ -287,7 +287,7 @@ const ScheduleResultGrid = Object.assign(
                     {doctor.role}
                   </p>
                 </div>
-                <p className="font-mono text-slate-600">{doctor.id}</p>
+                <p className="text-slate-600">{doctor.id}</p>
                 <p className="text-slate-600">Kinh nghiệm: {doctor.experiences} năm</p>
                 <p className="text-slate-600">Khoa: {doctor.department_id}</p>
                 <p className="text-slate-600">Chuyên khoa: {doctor.specialization}</p>

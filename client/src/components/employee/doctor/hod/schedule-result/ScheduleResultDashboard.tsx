@@ -298,9 +298,9 @@ export function ScheduleResultDashboard({ requestId: requestIdProp }: ScheduleRe
           <Link href="/doctor/schedule-result" className="text-sm font-medium text-teal-700 hover:underline">
             ← Quay lại lịch sử xếp lịch
           </Link>
-          <code className="rounded bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">
+          <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-600 tabular-nums">
             Request #{requestId}
-          </code>
+          </span>
         </div>
       ) : null}
 
@@ -325,7 +325,7 @@ export function ScheduleResultDashboard({ requestId: requestIdProp }: ScheduleRe
           </div>
           <ParetoGrid.Subtitle>
             {options.length} phương án · request:{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">{requestId}</code>
+            <span className="rounded bg-slate-100 px-1 py-0.5 text-xs tabular-nums">{requestId}</span>
           </ParetoGrid.Subtitle>
         </ParetoGrid.Header>
 
@@ -370,19 +370,19 @@ export function ScheduleResultDashboard({ requestId: requestIdProp }: ScheduleRe
                           <p className="font-semibold text-slate-700">Bac si dap ung:</p>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Gio lam</span>
-                            <span className="font-mono font-semibold text-emerald-700">
+                            <span className="font-semibold text-emerald-700 tabular-nums">
                               {metrics.compliance.meet_weekly_hours}/{metrics.compliance.total_doctors}
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Ngay lien tiep</span>
-                            <span className="font-mono font-semibold text-emerald-700">
+                            <span className="font-semibold text-emerald-700 tabular-nums">
                               {metrics.compliance.meet_consecutive_days}/{metrics.compliance.total_doctors}
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Ngay uu tien</span>
-                            <span className="font-mono font-semibold text-teal-700">
+                            <span className="font-semibold text-teal-700 tabular-nums">
                               {(metrics.compliance.meet_preferred_days_ratio * 100).toFixed(0)}%
                             </span>
                           </div>

@@ -32,6 +32,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
+const RESULT_STATUSES: Partial<Record<string, true>> = { COMPLETED: true, FAILED: true };
 
 function statusBadgeClass(status: string): string {
   return STATUS_STYLES[status.toUpperCase()] ?? styles["history-status-pending"];
@@ -232,7 +233,7 @@ export function ScheduleHistorySection({
                     <button
                       type="button"
                       onClick={() => openResult(item)}
-                      disabled={item.status.toUpperCase() !== "COMPLETED"}
+                      disabled={!RESULT_STATUSES[item.status.toUpperCase()]}
                       className={styles["history-action-btn"]}
                     >
                       Xem kết quả

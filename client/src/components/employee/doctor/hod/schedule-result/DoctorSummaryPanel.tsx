@@ -143,22 +143,22 @@ const DoctorSummaryPanel = Object.assign(
                 <tr key={row.doctor_id} className="border-b border-border last:border-b-0 hover:bg-slate-50">
                   <td className="whitespace-nowrap px-3 py-2 text-slate-600">{row.stt}</td>
                   <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-900">{row.doctor_name}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-emerald-700">
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold text-emerald-700 tabular-nums">
                     {row.assigned_shift_count}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-amber-700">
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold text-amber-700 tabular-nums">
                     {row.total_work_hours.toFixed(1)}h
                   </td>
                   <td className="px-3 py-2 text-slate-600">
                     {row.registered_days_off ? (
-                      <span className="font-mono text-xs">{row.registered_days_off}</span>
+                      <span className="text-xs tabular-nums">{row.registered_days_off}</span>
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
                   <td className="px-3 py-2 text-slate-600">
                     {row.no_shift_days_off ? (
-                      <span className="font-mono text-xs">{row.no_shift_days_off}</span>
+                      <span className="text-xs tabular-nums">{row.no_shift_days_off}</span>
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}
@@ -167,7 +167,7 @@ const DoctorSummaryPanel = Object.assign(
                     {row.extra_day_status.length > 0 ? (
                       <div className="flex flex-col gap-1">
                         {row.extra_day_status.map((item) => (
-                          <div key={`${row.doctor_id}-${item.date}`} className="font-mono text-xs">
+                          <div key={`${row.doctor_id}-${item.date}`} className="text-xs tabular-nums">
                             <span>{item.date}</span>
                             <span
                               className={

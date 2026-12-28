@@ -55,7 +55,7 @@ const ParetoCard = Object.assign(
         Id: function Id({ children, className = "" }: ParetoBlockProps): React.ReactElement {
           return (
             <span
-              className={`rounded-md bg-slate-100 px-2 py-0.5 font-mono text-sm font-semibold text-slate-700 ${className}`}
+              className={`rounded-md bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-700 ${className}`}
             >
               {children}
             </span>
@@ -75,7 +75,7 @@ const ParetoCard = Object.assign(
       return (
         <div className={`flex items-center justify-between text-xs ${className}`}>
           <span className="text-muted-foreground">{label}</span>
-          <span className="font-mono font-semibold tabular-nums">{children}</span>
+          <span className="font-semibold tabular-nums">{children}</span>
         </div>
       );
     },
@@ -97,7 +97,7 @@ const ParetoCard = Object.assign(
           return (
             <span className={className}>
               <span className="text-muted-foreground">JFI </span>
-              <span className="font-mono font-semibold text-emerald-700">
+              <span className="font-semibold text-emerald-700 tabular-nums">
                 {value.toFixed(4)}
               </span>
             </span>
@@ -108,7 +108,7 @@ const ParetoCard = Object.assign(
           return (
             <span className={className}>
               <span className="text-muted-foreground">Gini </span>
-              <span className="font-mono font-semibold">
+              <span className="font-semibold tabular-nums">
                 {value.toFixed(4)}
               </span>
             </span>

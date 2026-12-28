@@ -1,5 +1,6 @@
 using Infrastructure;
 using Infrastructure.Persistence.Repositories.Account;
+using Infrastructure.Persistence.Repositories.Admin;
 using Infrastructure.Persistence.Repositories.EmployeeRepository;
 using Application.Services.Auth;
 using Application.Services.Account;
@@ -52,6 +53,7 @@ builder.Services.AddScoped<IEmployeeAccountService, EmployeeAccountService>();
 builder.Services.AddScoped<IEmployeeRepository, EmployeeRepository>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();

@@ -8,6 +8,19 @@ export interface ApiResponse<T> {
   data: T;
 }
 
+export interface RecentAdminAppointment {
+  id: number;
+  createdAt: string;
+}
+
+export interface AdminDashboard {
+  patients: number;
+  doctors: number;
+  appointmentsToday: number;
+  users: number;
+  recentAppointments: RecentAdminAppointment[];
+}
+
 export enum Gender {
   Male = "M",
   Female = "F",
