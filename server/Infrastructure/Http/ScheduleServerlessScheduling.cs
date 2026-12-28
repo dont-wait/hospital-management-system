@@ -37,15 +37,8 @@ public class ScheduleServerlessService : IScheduleServerlessService
         var response = await _http.PostAsJsonAsync("/api/v1/schedules/run", requestBody);
         if (!response.IsSuccessStatusCode)
         {
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogWarning(
-                "Serverless scheduling request failed. StatusCode: {StatusCode}, Body: {ErrorBody}",
-                (int)response.StatusCode,
-                errorBody);
-
-            throw new HttpRequestException(
-                $"Response status code does not indicate success: {(int)response.StatusCode} ({response.StatusCode})."
-            );
+            _logger.LogWarning("Serverless scheduling request rejected. StatusCode: {StatusCode}", (int)response.StatusCode);
+            response.EnsureSuccessStatusCode();
         }
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }

@@ -1,4 +1,5 @@
 
+using System.Net;
 using System.Text.Json;
 using Domain.Entities.ScheduleTask;
 using Domain.Enums;
@@ -52,7 +53,7 @@ public class AutoSchedulingHangfireJob
             return;
         }
 
-        var failureReason = "Không thể gửi yêu cầu tới dịch vụ xếp lịch.";
+        var failureReason = ScheduleFailureReason.SubmissionUnavailable;
         try
         {
             string serverlessRequestId;
@@ -73,7 +74,6 @@ public class AutoSchedulingHangfireJob
                     ?? throw new Exception("Serverless did not return request_id");
 
                 request.ServerlessRequestId = serverlessRequestId;
-                request.Status = runResult.GetProperty("status").GetString() ?? ScheduleEnum.QUEUED.ToString();
                 await requestRepo.UpdateAsync(request);
 
                 _logger.LogInformation("Serverless request_id={RequestId}, polling...", serverlessRequestId);
@@ -85,7 +85,7 @@ public class AutoSchedulingHangfireJob
             }
 
             // Bước 2: Poll GET /progress cho đến khi completed/failed
-            failureReason = "Không thể lấy tiến độ từ dịch vụ xếp lịch.";
+            failureReason = ScheduleFailureReason.ProgressUnavailable;
             var reachedTerminalState = await PollProgressAsync(serverless, serverlessRequestId, request, requestRepo, signalRService);
 
             if (!reachedTerminalState)
@@ -109,7 +109,7 @@ public class AutoSchedulingHangfireJob
             }
 
             // Bước 3: Lấy lịch GET /jobs/{id}/schedule
-            failureReason = "Không thể lấy hoặc lưu kết quả xếp lịch.";
+            failureReason = ScheduleFailureReason.ResultUnavailable;
             _logger.LogInformation("Fetching schedule result...");
             var scheduleResult = await serverless.GetScheduleAsync(serverlessRequestId);
             string? metricsRaw = null;
@@ -228,11 +228,14 @@ public class AutoSchedulingHangfireJob
             _logger.LogError(ex, "AutoSchedulingJob FAILED — RequestId={Id}", scheduleRequestId);
 
             request.Status = ScheduleEnum.FAILED.ToString();
-            request.ErrorMessage = failureReason;
+            var inputRejected = string.IsNullOrWhiteSpace(request.ServerlessRequestId) &&
+                ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity };
+            request.ErrorMessage = inputRejected ? ScheduleFailureReason.InvalidInput : failureReason;
             await requestRepo.UpdateAsync(request);
 
             await NotifyFailed(signalRService, request);
-            throw;
+            if (!inputRejected)
+                throw;
         }
     }
 

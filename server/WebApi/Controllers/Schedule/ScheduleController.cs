@@ -113,9 +113,9 @@ public class ScheduleController : ControllerBase
             if (!enqueueResult.IsSuccess || string.IsNullOrWhiteSpace(enqueueResult.Data))
             {
                 scheduleRequest.Status = ScheduleEnum.FAILED.ToString();
-                scheduleRequest.ErrorMessage = enqueueResult.Message ?? "Không thể enqueue tác vụ.";
+                scheduleRequest.ErrorMessage = ScheduleFailureReason.QueueUnavailable;
                 await _scheduleRequestRepo.UpdateAsync(scheduleRequest);
-                return new JsonResult(new ApiResponse<string>(500, enqueueResult.Message)) { StatusCode = 500 };
+                return new JsonResult(new ApiResponse<string>(500, ScheduleFailureReason.QueueUnavailable)) { StatusCode = 500 };
             }
 
             scheduleRequest.HangfireJobId = enqueueResult.Data;
@@ -129,7 +129,7 @@ public class ScheduleController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error starting auto schedule. Payload: {Payload}", System.Text.Json.JsonSerializer.Serialize(payload));
+            _logger.LogError(ex, "Error starting auto schedule for user {UserId}", userId);
             return new JsonResult(new ApiResponse<string>(500, "Đã xảy ra lỗi trong quá trình xử lý yêu cầu.")) { StatusCode = 500 };
         }
     }
@@ -160,7 +160,7 @@ public class ScheduleController : ControllerBase
                 status,
                 progress_percent = request.ProgressPercent,
                 message = status == "failed" ? ScheduleFailureReason.ToDisplayMessage(request.ErrorMessage) : null,
-                error = status == "failed" ? request.ErrorMessage : null
+                error = status == "failed" ? ScheduleFailureReason.ForDisplay(request.ErrorMessage) : null
             });
         }
         catch (Exception ex)
@@ -329,7 +329,9 @@ public class ScheduleController : ControllerBase
                     NumDays = r.NumDays,
                     ProgressPercent = r.ProgressPercent,
                     ServerlessRequestId = r.ServerlessRequestId,
-                    ErrorMessage = r.ErrorMessage,
+                    ErrorMessage = r.Status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase)
+                        ? ScheduleFailureReason.ForDisplay(r.ErrorMessage)
+                        : null,
                     CreatedAt = r.CreatedAt
                 }).ToList(),
                 Total = total,
