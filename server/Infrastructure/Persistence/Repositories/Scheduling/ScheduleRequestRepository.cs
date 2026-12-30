@@ -26,7 +26,7 @@ public class ScheduleRequestRepository : IScheduleRequestRepository
     public async Task UpdateAsync(ScheduleRequest request)
     {
         request.UpdatedAt = DateTimeOffset.UtcNow;
-        _context.schedule_requests.Update(request);
+        // Add/query already tracks the request; save only changes made by this scope.
         await _context.SaveChangesAsync();
     }
 

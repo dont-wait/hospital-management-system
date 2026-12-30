@@ -69,7 +69,7 @@ export function SoftConstraintPanel({
         </div>
         <div className="text-right">
           <span className="text-muted-foreground text-xs">Tổng điểm phạt</span>
-          <p className="font-mono text-xl font-bold text-rose-600">
+          <p className="text-xl font-bold text-rose-600 tabular-nums">
             {softViolationScore.toFixed(1)}
           </p>
         </div>
@@ -78,18 +78,18 @@ export function SoftConstraintPanel({
       <div className="mb-3 grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3 text-center text-xs">
         <div>
           <span className="text-muted-foreground">Tổng slot ca</span>
-          <p className="font-mono font-semibold text-slate-800">{breakdown.total_shift_slots}</p>
+          <p className="font-semibold text-slate-800 tabular-nums">{breakdown.total_shift_slots}</p>
           {breakdown.shift_slots_formula && (
             <p className="mt-0.5 text-[10px] leading-tight text-slate-400">{breakdown.shift_slots_formula}</p>
           )}
         </div>
         <div>
           <span className="text-muted-foreground">Số bác sĩ</span>
-          <p className="font-mono font-semibold text-slate-800">{totalDoctors}</p>
+          <p className="font-semibold text-slate-800 tabular-nums">{totalDoctors}</p>
         </div>
         <div>
           <span className="text-muted-foreground">TB ca/bác sĩ</span>
-          <p className="font-mono font-semibold text-slate-800">{breakdown.avg_shifts_per_doctor}</p>
+          <p className="font-semibold text-slate-800 tabular-nums">{breakdown.avg_shifts_per_doctor}</p>
         </div>
       </div>
 
@@ -112,14 +112,14 @@ export function SoftConstraintPanel({
               return (
                 <tr key={c.id} className="border-b border-border last:border-b-0 hover:bg-slate-50">
                   <td className="whitespace-nowrap px-3 py-2">
-                    <span className="rounded bg-slate-200 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                    <span className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-semibold text-slate-600">
                       {c.id}
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-slate-700">{c.description}</td>
                   <td className="whitespace-nowrap px-3 py-2">
                     <div className="flex items-center justify-center gap-1.5">
-                      <span className={`font-mono text-xs font-semibold ${isBad ? "text-rose-600" : "text-emerald-600"}`}>
+                      <span className={`text-xs font-semibold tabular-nums ${isBad ? "text-rose-600" : "text-emerald-600"}`}>
                         {violators}/{totalDoctors}
                       </span>
                       <div className="h-1.5 w-14 rounded-full bg-slate-100">

@@ -44,7 +44,7 @@ export function ShiftDistributionPanel({ workloads, fairnessStd }: ShiftDistribu
         </div>
         <div className="text-right">
           <span className="text-muted-foreground text-xs">Độ lệch chuẩn</span>
-          <p className={`font-mono text-xl font-bold ${isGood ? "text-emerald-600" : isMedium ? "text-amber-600" : "text-rose-600"}`}>
+          <p className={`text-xl font-bold tabular-nums ${isGood ? "text-emerald-600" : isMedium ? "text-amber-600" : "text-rose-600"}`}>
             {fairnessStd.toFixed(2)}
           </p>
         </div>
@@ -53,19 +53,19 @@ export function ShiftDistributionPanel({ workloads, fairnessStd }: ShiftDistribu
       <div className="mb-3 grid grid-cols-4 gap-2 rounded-lg bg-slate-50 p-3 text-center text-xs">
         <div>
           <span className="text-muted-foreground">Bác sĩ</span>
-          <p className="font-mono font-semibold text-slate-800">{workloads.length}</p>
+          <p className="font-semibold text-slate-800 tabular-nums">{workloads.length}</p>
         </div>
         <div>
           <span className="text-muted-foreground">Trung bình</span>
-          <p className="font-mono font-semibold text-sky-700">{mean.toFixed(1)} ca</p>
+          <p className="font-semibold text-sky-700 tabular-nums">{mean.toFixed(1)} ca</p>
         </div>
         <div>
           <span className="text-muted-foreground">Ít nhất</span>
-          <p className="font-mono font-semibold text-rose-600">{min} ca</p>
+          <p className="font-semibold text-rose-600 tabular-nums">{min} ca</p>
         </div>
         <div>
           <span className="text-muted-foreground">Nhiều nhất</span>
-          <p className="font-mono font-semibold text-amber-600">{max} ca</p>
+          <p className="font-semibold text-amber-600 tabular-nums">{max} ca</p>
         </div>
       </div>
 
@@ -89,7 +89,7 @@ export function ShiftDistributionPanel({ workloads, fairnessStd }: ShiftDistribu
                   style={{ width: `${pct}%`, minWidth: w.assigned_shift_count > 0 ? "4px" : "0px" }}
                 />
               </div>
-              <span className="w-6 text-right font-mono text-[11px] font-semibold text-slate-700">
+              <span className="w-6 text-right text-[11px] font-semibold text-slate-700 tabular-nums">
                 {w.assigned_shift_count}
               </span>
               <span className={`hidden w-7 text-right text-[10px] group-hover:inline ${diff > 0 ? "text-amber-600" : diff < 0 ? "text-rose-600" : "text-slate-400"}`}>
@@ -118,7 +118,7 @@ export function ShiftDistributionPanel({ workloads, fairnessStd }: ShiftDistribu
               return (
                 <tr key={w.doctor_id} className="border-b border-border last:border-b-0 hover:bg-slate-50">
                   <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-800">{w.doctor_name}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold">
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">
                     <span>{w.assigned_shift_count}</span>
                     {Math.abs(diff) > 1 && (
                       <span className={`ml-1 text-[10px] ${diffColor}`}>
@@ -126,9 +126,9 @@ export function ShiftDistributionPanel({ workloads, fairnessStd }: ShiftDistribu
                       </span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-500">{w.weekly_shift_count}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-500">{w.monthly_shift_count}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-500">{w.day_off_count}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right text-slate-500 tabular-nums">{w.weekly_shift_count}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right text-slate-500 tabular-nums">{w.monthly_shift_count}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right text-slate-500 tabular-nums">{w.day_off_count}</td>
                 </tr>
               );
             })}

@@ -97,27 +97,76 @@ export default function CreateSchedulePage() {
 		setIsPollingProgress(false);
 	}, []);
 
-	const fetchScheduleResult = useCallback(async (currentRequestId: string) => {
-		const scheduleResponse = await ScheduleService.getSchedule(currentRequestId);
+	const finishFailed = useCallback((message?: string | null) => {
+		terminalStatusRef.current = "failed";
+		stopPolling();
+		setRequestId(null);
+		requestIdRef.current = null;
+		window.localStorage.removeItem(SCHEDULE_REQUEST_ID_KEY);
+		toast.error(message || "Xếp lịch thất bại");
+	}, [stopPolling]);
 
-		if (!("selected" in scheduleResponse)) {
-			throw new Error(scheduleResponse.message || "Không thể lấy dữ liệu lịch trực");
+	const finishCompleted = useCallback(async (id: string, restoring?: boolean) => {
+		terminalStatusRef.current = "completed";
+		try {
+			const schedule = await ScheduleService.getSchedule(id);
+			if (requestIdRef.current !== id) return;
+			if (!("selected" in schedule)) {
+				throw new Error(schedule.message || "Không thể lấy dữ liệu lịch trực");
+			}
+
+			setPreviewSchedule(schedule);
+			window.localStorage.setItem(SCHEDULE_PREVIEW_CACHE_KEY, JSON.stringify(schedule));
+			window.localStorage.setItem(SCHEDULE_RESULT_REQUEST_ID_KEY, id);
+			setResultRequestId(id);
+			setProgressPercent(100);
+			setProgressMessage(restoring ? "Đã tải lịch đã tạo trước đó" : "Đã tạo lịch xong");
+			stopPolling();
+			requestIdRef.current = null;
+			window.localStorage.removeItem(SCHEDULE_REQUEST_ID_KEY);
+			if (!restoring) toast.success("Đã tạo lịch tự động thành công");
+		} catch {
+			if (requestIdRef.current !== id) return;
+			terminalStatusRef.current = null;
+			setProgressMessage("Đã hoàn tất xử lý, đang chờ dữ liệu lịch sẵn sàng...");
 		}
+	}, [stopPolling]);
 
-		setPreviewSchedule(scheduleResponse);
-		window.localStorage.setItem(SCHEDULE_PREVIEW_CACHE_KEY, JSON.stringify(scheduleResponse));
-		window.localStorage.setItem(SCHEDULE_RESULT_REQUEST_ID_KEY, currentRequestId);
-		setResultRequestId(currentRequestId);
-	}, []);
+	const applyProgress = useCallback((
+		id: string,
+		status: string | undefined,
+		percent: number,
+		message?: string | null,
+		restoring?: boolean,
+	) => {
+		if (requestIdRef.current !== id || terminalStatusRef.current) return;
 
-	const startRealtimeTracking = useCallback((nextRequestId: string, initialMessage?: string) => {
+		setProgressPercent(Number.isFinite(percent) ? Math.min(Math.max(percent, 0), 100) : 0);
+		setProgressMessage(message || "Đang xử lý xếp lịch...");
+
+		const state = status?.toLowerCase();
+		if (state === "failed") {
+			finishFailed(message);
+		} else if (state === "completed") {
+			return finishCompleted(id, restoring);
+		}
+	}, [finishCompleted, finishFailed]);
+
+	const startRealtimeTracking = useCallback((id: string, restoring = false) => {
 		terminalStatusRef.current = null;
-		requestIdRef.current = nextRequestId;
-		setRequestId(nextRequestId);
+		requestIdRef.current = id;
+		setRequestId(id);
 		setIsPollingProgress(true);
 		setProgressPercent(0);
-		setProgressMessage(initialMessage || "Đã gửi yêu cầu, đang chờ cập nhật...");
-	}, []);
+		setProgressMessage(restoring ? "Đang cập nhật tiến độ..." : "Đã gửi yêu cầu, đang chờ cập nhật...");
+
+		// A terminal event can arrive before the POST returns its request ID.
+		void ScheduleService.getScheduleProgress(id)
+			.then(({ status, progress_percent, message }) => applyProgress(id, status, progress_percent, message, restoring))
+			.catch(() => {
+				// If the status read fails, keep listening for realtime updates.
+			});
+	}, [applyProgress]);
 	
 	useEffect(() => {
 		if (!hod?.departmentId) return;
@@ -157,90 +206,24 @@ export default function CreateSchedulePage() {
 		}
 
 		const storedRequestId = window.localStorage.getItem(SCHEDULE_REQUEST_ID_KEY);
-		if (!storedRequestId) return;
-
-		startRealtimeTracking(storedRequestId, "Đang cập nhật tiến độ...");
-		void ScheduleService.getScheduleProgress(storedRequestId)
-			.then((progress) => {
-				const normalizedProgress = Math.min(Math.max(progress.progress_percent ?? 0, 0), 100);
-				setProgressPercent(normalizedProgress);
-				setProgressMessage(progress.message || "Đang xử lý xếp lịch...");
-
-				if (String(progress.status).toLowerCase() === "completed") {
-					void fetchScheduleResult(storedRequestId)
-						.then(() => {
-							setProgressPercent(100);
-							setProgressMessage("Đã tải lịch đã tạo trước đó");
-							stopPolling();
-							requestIdRef.current = null;
-							window.localStorage.removeItem(SCHEDULE_REQUEST_ID_KEY);
-						})
-						.catch(() => {
-							setProgressMessage("Đã hoàn tất xử lý, đang chờ dữ liệu lịch sẵn sàng...");
-						});
-				}
-				if (String(progress.status).toLowerCase() === "failed") {
-					stopPolling();
-					requestIdRef.current = null;
-					window.localStorage.removeItem(SCHEDULE_REQUEST_ID_KEY);
-				}
-			})
-			.catch(() => {
-				// Không lấy được progress lúc khởi động, vẫn tiếp tục chờ event realtime.
-			});
-	}, [fetchScheduleResult, startRealtimeTracking, stopPolling]);
+		if (storedRequestId) startRealtimeTracking(storedRequestId, true);
+	}, [startRealtimeTracking]);
 
 	useEffect(() => {
 		if (!hod?.employeeId) return;
 
 		onReceiveSchedulingUpdate((_, message) => {
-				let payload: ScheduleRealtimePayload;
-				try {
-					const raw = JSON.parse(message) as ScheduleRealtimePayloadRaw;
-					payload = normalizeRealtimePayload(raw);
-				} catch {
-					return;
-				}
+			try {
+				const raw = JSON.parse(message) as ScheduleRealtimePayloadRaw;
+				const payload = normalizeRealtimePayload(raw);
+				const { requestId, progressPercent, status } = payload.data;
+				if (requestId == null) return;
 
-				const payloadRequestId = payload.data?.requestId ? String(payload.data.requestId) : null;
-				const activeRequestId = requestIdRef.current;
-				if (!payloadRequestId || !activeRequestId || payloadRequestId !== activeRequestId) {
-					return;
-				}
-
-				const status = String(payload.data?.status || "").toLowerCase();
-				const percent = Number(payload.data?.progressPercent ?? 0);
-
-				setIsPollingProgress(true);
-				setProgressPercent(Number.isFinite(percent) ? Math.min(Math.max(percent, 0), 100) : 0);
-				setProgressMessage(payload.message || "Đang xử lý xếp lịch...");
-
-				if (status === "completed" && terminalStatusRef.current !== "completed") {
-					terminalStatusRef.current = "completed";
-					void fetchScheduleResult(activeRequestId)
-						.then(() => {
-							setProgressPercent(100);
-							setProgressMessage("Đã tạo lịch xong");
-							stopPolling();
-							requestIdRef.current = null;
-							window.localStorage.removeItem(SCHEDULE_REQUEST_ID_KEY);
-							toast.success("Đã tạo lịch tự động thành công");
-						})
-						.catch(() => {
-							terminalStatusRef.current = null;
-							setProgressMessage("Đã hoàn tất xử lý, đang chờ dữ liệu lịch sẵn sàng...");
-						});
-				}
-
-				if (status === "failed" && terminalStatusRef.current !== "failed") {
-					terminalStatusRef.current = "failed";
-					stopPolling();
-					setRequestId(null);
-					requestIdRef.current = null;
-					window.localStorage.removeItem(SCHEDULE_REQUEST_ID_KEY);
-					toast.error(payload.message || "Xếp lịch thất bại");
-				}
-			});
+				void applyProgress(String(requestId), status, Number(progressPercent ?? 0), payload.message);
+			} catch {
+				// Ignore malformed realtime messages.
+			}
+		});
 
 		void startSchedulingConnection(hod.employeeId).catch(() => {
 			// Sẽ tự reconnect theo cấu hình SignalR.
@@ -249,7 +232,7 @@ export default function CreateSchedulePage() {
 		return () => {
 			offReceiveSchedulingUpdate();
 		};
-	}, [fetchScheduleResult, hod?.employeeId, stopPolling]);
+	}, [applyProgress, hod?.employeeId]);
 
 	const method = useForm<SoftConstraintScheduleConfig>({
 		defaultValues: {

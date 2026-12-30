@@ -87,6 +87,8 @@ Compose đặt `ServerlessService__BaseUrl=http://scheduler:8000`. [Backend đ�
 
 Compose cũng cấu hình các route đọc tiến độ, lịch và chỉ số dưới `/api/v1/schedules/` theo API của `NSGA_II_OT`. Không thêm `/api` vào origin của scheduler.
 
+Khi cập nhật phân loại lỗi xếp lịch, deploy scheduler và backend Hospital cùng phiên bản hỗ trợ `error_code`. Backend không hiện nội dung exception cũ hoặc mã lỗi không nhận diện; với scheduler cũ, job thất bại không có mã sẽ hiện lý do chung.
+
 Compose đợi SQL Server chạy được `SELECT 1` và Redis trả `PONG` có xác thực trước khi khởi động backend. Backend dùng database `Hospital` trên `sqlserver:1433` và key [`ConnectionStrings__Redis`](server/Infrastructure/Services/Redis/RedisExtension.cs) để truy cập `redis:6379`. EF migrations và seed chạy lúc startup; SQL Server không dùng `init-database.sql` để khởi tạo stack này. Giữ volume `sql_data` nếu nâng cấp bản đang chạy.
 
 ## 4. Frontend: browser qua Next.js, SSR gọi nội bộ

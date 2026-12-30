@@ -1,4 +1,5 @@
 
+using System.Net;
 using System.Text.Json;
 using Domain.Entities.ScheduleTask;
 using Domain.Enums;
@@ -6,6 +7,7 @@ using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Application.Common.Interface.Scheduling;
+using Application.Common.Utils;
 
 namespace Infrastructure.Services.Hangfire;
 
@@ -51,6 +53,7 @@ public class AutoSchedulingHangfireJob
             return;
         }
 
+        var failureReason = ScheduleFailureReason.SubmissionUnavailable;
         try
         {
             string serverlessRequestId;
@@ -71,7 +74,6 @@ public class AutoSchedulingHangfireJob
                     ?? throw new Exception("Serverless did not return request_id");
 
                 request.ServerlessRequestId = serverlessRequestId;
-                request.Status = runResult.GetProperty("status").GetString() ?? ScheduleEnum.QUEUED.ToString();
                 await requestRepo.UpdateAsync(request);
 
                 _logger.LogInformation("Serverless request_id={RequestId}, polling...", serverlessRequestId);
@@ -83,6 +85,7 @@ public class AutoSchedulingHangfireJob
             }
 
             // Bước 2: Poll GET /progress cho đến khi completed/failed
+            failureReason = ScheduleFailureReason.ProgressUnavailable;
             var reachedTerminalState = await PollProgressAsync(serverless, serverlessRequestId, request, requestRepo, signalRService);
 
             if (!reachedTerminalState)
@@ -100,9 +103,13 @@ public class AutoSchedulingHangfireJob
             }
 
             if (request.Status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase))
-                throw new Exception(request.ErrorMessage ?? "Serverless job failed");
+            {
+                await NotifyFailed(signalRService, request);
+                return;
+            }
 
             // Bước 3: Lấy lịch GET /jobs/{id}/schedule
+            failureReason = ScheduleFailureReason.ResultUnavailable;
             _logger.LogInformation("Fetching schedule result...");
             var scheduleResult = await serverless.GetScheduleAsync(serverlessRequestId);
             string? metricsRaw = null;
@@ -208,6 +215,7 @@ public class AutoSchedulingHangfireJob
             request.ProgressPercent = 100;
             request.ResultData = scheduleResult.GetRawText(); // lưu raw JSON
             request.MetricsData = metricsRaw;
+            request.ErrorMessage = null;
             await requestRepo.UpdateAsync(request);
 
             _logger.LogInformation("AutoSchedulingJob DONE — RequestId={Id}", scheduleRequestId);
@@ -220,11 +228,14 @@ public class AutoSchedulingHangfireJob
             _logger.LogError(ex, "AutoSchedulingJob FAILED — RequestId={Id}", scheduleRequestId);
 
             request.Status = ScheduleEnum.FAILED.ToString();
-            request.ErrorMessage = ex.Message;
+            var inputRejected = string.IsNullOrWhiteSpace(request.ServerlessRequestId) &&
+                ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity };
+            request.ErrorMessage = inputRejected ? ScheduleFailureReason.InvalidInput : failureReason;
             await requestRepo.UpdateAsync(request);
 
-            await NotifyFailed(signalRService, request, ex.Message);
-            throw;
+            await NotifyFailed(signalRService, request);
+            if (!inputRejected)
+                throw;
         }
     }
 
@@ -245,38 +256,36 @@ public class AutoSchedulingHangfireJob
             var percent = progress.GetProperty("progress_percent").GetDouble();
             var message = progress.TryGetProperty("message", out var msg) ? msg.GetString() ?? "" : "";
 
-            request.Status = status;
             request.ProgressPercent = (int)percent;
+            if (status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                request.Status = ScheduleEnum.FAILED.ToString();
+                request.ErrorMessage = ScheduleFailureReason.FromProgress(progress);
+                await requestRepo.UpdateAsync(request);
+                return true;
+            }
+
+            if (status.Equals(ScheduleEnum.COMPLETED.ToString(), StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            request.Status = status;
             await requestRepo.UpdateAsync(request);
 
             _logger.LogInformation("Progress: {Status} - {Percent}%", status, percent);
 
-            await signalRService.SendSchedulingToUser(
-                request.RequestedBy.ToString(),
-                JsonSerializer.Serialize(new NotificationDTO
-                {
-                    Title = "Đang xếp lịch...",
-                    Message = $"Tiến độ: {percent:F0}% - {message}",
-                    NotificationType = NotificationTypeEnum.Info.ToString(),
-                    CreatedAt = DateTime.UtcNow,
-                    Data = new Dictionary<string, object>
-                    {
-                        ["requestId"] = request.Id,
-                        ["progressPercent"] = percent,
-                        ["status"] = status
-                    }
-                }));
-
-            if (status.Equals(ScheduleEnum.COMPLETED.ToString(), StringComparison.OrdinalIgnoreCase)
-                || status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase))
+            await TrySendSchedulingUpdateAsync(signalRService, request, new NotificationDTO
             {
-                if (status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase))
+                Title = "Đang xếp lịch...",
+                Message = $"Tiến độ: {percent:F0}% - {message}",
+                NotificationType = NotificationTypeEnum.Info.ToString(),
+                CreatedAt = DateTime.UtcNow,
+                Data = new Dictionary<string, object>
                 {
-                    var error = progress.TryGetProperty("error", out var e) ? e.GetString() : "Unknown error";
-                    request.ErrorMessage = error;
+                    ["requestId"] = request.Id,
+                    ["progressPercent"] = percent,
+                    ["status"] = status
                 }
-                return true;
-            }
+            });
         }
 
         return false;
@@ -284,7 +293,7 @@ public class AutoSchedulingHangfireJob
 
     private async Task NotifyCompleted(SignalRService signalRService, ScheduleRequest request)
     {
-        var payload = JsonSerializer.Serialize(new NotificationDTO
+        await TrySendSchedulingUpdateAsync(signalRService, request, new NotificationDTO
         {
             Title = "Xếp lịch hoàn tất",
             Message = "Lịch ca trực đã được xếp xong. Bấm để xem kết quả.",
@@ -299,8 +308,7 @@ public class AutoSchedulingHangfireJob
             }
         });
 
-        await signalRService.SendSchedulingToUser(request.RequestedBy.ToString(), payload);
-        await signalRService.SendSchedulingToDepartment(request.DepartmentId, JsonSerializer.Serialize(new NotificationDTO
+        await TrySendSchedulingUpdateAsync(signalRService, request, new NotificationDTO
         {
             Title = "Lịch ca trực mới",
             Message = $"Lịch ca trực từ {request.StartDate:dd/MM} ({request.NumDays} ngày) đã có. Xem ngay!",
@@ -312,25 +320,41 @@ public class AutoSchedulingHangfireJob
                 ["startDate"] = request.StartDate.ToString("yyyy-MM-dd"),
                 ["numDays"] = request.NumDays
             }
-        }));
+        }, notifyDepartment: true);
     }
 
-    private async Task NotifyFailed(SignalRService signalRService, ScheduleRequest request, string errorMessage)
-    {
-        await signalRService.SendSchedulingToUser(
-            request.RequestedBy.ToString(),
-            JsonSerializer.Serialize(new NotificationDTO
+    private Task NotifyFailed(SignalRService signalRService, ScheduleRequest request) =>
+        TrySendSchedulingUpdateAsync(signalRService, request, new NotificationDTO
+        {
+            Title = "Xếp lịch thất bại",
+            Message = ScheduleFailureReason.ToDisplayMessage(request.ErrorMessage),
+            NotificationType = NotificationTypeEnum.Error.ToString(),
+            CreatedAt = DateTime.UtcNow,
+            Data = new Dictionary<string, object>
             {
-                Title = "Xếp lịch thất bại",
-                Message = $"Xếp lịch thất bại: {errorMessage}",
-                NotificationType = NotificationTypeEnum.Error.ToString(),
-                CreatedAt = DateTime.UtcNow,
-                Data = new Dictionary<string, object>
-                {
-                    ["requestId"] = request.Id,
-                    ["progressPercent"] = request.ProgressPercent,
-                    ["status"] = ScheduleEnum.FAILED.ToString().ToLower()
-                }
-            }));
+                ["requestId"] = request.Id,
+                ["progressPercent"] = request.ProgressPercent,
+                ["status"] = ScheduleEnum.FAILED.ToString().ToLowerInvariant()
+            }
+        });
+
+    private async Task TrySendSchedulingUpdateAsync(
+        SignalRService signalRService,
+        ScheduleRequest request,
+        NotificationDTO notification,
+        bool notifyDepartment = false)
+    {
+        try
+        {
+            var payload = JsonSerializer.Serialize(notification);
+            if (notifyDepartment)
+                await signalRService.SendSchedulingToDepartment(request.DepartmentId, payload);
+            else
+                await signalRService.SendSchedulingToUser(request.RequestedBy.ToString(), payload);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not send scheduling notification for request {RequestId}", request.Id);
+        }
     }
 }

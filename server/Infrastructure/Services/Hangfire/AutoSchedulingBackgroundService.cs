@@ -30,7 +30,7 @@ public class AutoSchedulingBackgroundService : IAutoSchedulingBackgroundService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to enqueue auto scheduling job for request {RequestId}", scheduleRequestId);
-            return ServiceResult<string>.Fail("Không thể đưa yêu cầu xếp lịch vào hàng đợi.");
+            return ServiceResult<string>.Fail(ScheduleFailureReason.QueueUnavailable);
         }
     }
 }

@@ -64,7 +64,7 @@ const RunMetricsPanel = Object.assign(
           className = "",
         }: PanelBlockProps): React.ReactElement {
           return (
-            <p className={`mt-1 font-mono text-2xl font-bold ${className}`}>
+            <p className={`mt-1 text-2xl font-bold tabular-nums ${className}`}>
               {children}
             </p>
           );

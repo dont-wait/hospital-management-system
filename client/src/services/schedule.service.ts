@@ -65,9 +65,9 @@ export class ScheduleService {
         const apiInstance = getApiInstance();
         const config = getConfig();
 
-        const response = await apiInstance.get(
+        const response = await apiInstance.get<PreviewScheduleResult | PreviewScheduleErrorResult>(
             `/schedules/auto/${requestId}/schedule`,
-            config
+            { ...config, validateStatus: (status) => (status >= 200 && status < 300) || status === 409 }
         );
 
         return response.data;

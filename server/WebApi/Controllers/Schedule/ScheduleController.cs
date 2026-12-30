@@ -113,9 +113,9 @@ public class ScheduleController : ControllerBase
             if (!enqueueResult.IsSuccess || string.IsNullOrWhiteSpace(enqueueResult.Data))
             {
                 scheduleRequest.Status = ScheduleEnum.FAILED.ToString();
-                scheduleRequest.ErrorMessage = enqueueResult.Message ?? "Không thể enqueue tác vụ.";
+                scheduleRequest.ErrorMessage = ScheduleFailureReason.QueueUnavailable;
                 await _scheduleRequestRepo.UpdateAsync(scheduleRequest);
-                return new JsonResult(new ApiResponse<string>(500, enqueueResult.Message)) { StatusCode = 500 };
+                return new JsonResult(new ApiResponse<string>(500, ScheduleFailureReason.QueueUnavailable)) { StatusCode = 500 };
             }
 
             scheduleRequest.HangfireJobId = enqueueResult.Data;
@@ -129,13 +129,13 @@ public class ScheduleController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error starting auto schedule. Payload: {Payload}", System.Text.Json.JsonSerializer.Serialize(payload));
+            _logger.LogError(ex, "Error starting auto schedule for user {UserId}", userId);
             return new JsonResult(new ApiResponse<string>(500, "Đã xảy ra lỗi trong quá trình xử lý yêu cầu.")) { StatusCode = 500 };
         }
     }
 
     /// <summary>
-    /// FE polling tiến độ → server relay thẳng từ serverless, không lưu gì
+    /// Lấy tiến độ đã lưu, kể cả khi dịch vụ xếp lịch không còn giữ job.
     /// </summary>
     [HttpGet("auto/{requestId}/progress")]
     [Authorize(Roles = "admin, doctor, hod")]
@@ -147,21 +147,31 @@ public class ScheduleController : ControllerBase
                 return new JsonResult(new ApiResponse<string>(400, "requestId không hợp lệ.")) { StatusCode = 400 };
 
             var request = await _scheduleRequestRepo.GetByIdAsync(id);
-            if (request?.ServerlessRequestId == null)
-                return new JsonResult(new ApiResponse<string>(404, "Không tìm thấy request hoặc chưa có serverless ID.")) { StatusCode = 404 };
+            if (request == null)
+                return new JsonResult(new ApiResponse<string>(404, "Không tìm thấy request.")) { StatusCode = 404 };
 
-            var result = await _serverless.GetProgressAsync(request.ServerlessRequestId);
-            return Ok(result);
+            if (!await CanViewScheduleRequestAsync(request))
+                return Forbid();
+
+            var status = request.Status.ToLowerInvariant();
+            return Ok(new
+            {
+                request_id = request.ServerlessRequestId ?? requestId,
+                status,
+                progress_percent = request.ProgressPercent,
+                message = status == "failed" ? ScheduleFailureReason.ToDisplayMessage(request.ErrorMessage) : null,
+                error = status == "failed" ? ScheduleFailureReason.ForDisplay(request.ErrorMessage) : null
+            });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting progress for requestId: {ReqId}", requestId);
-            return new JsonResult(new ApiResponse<string>(500, "Không thể lấy tiến độ từ serverless.")) { StatusCode = 500 };
+            return new JsonResult(new ApiResponse<string>(500, "Không thể lấy tiến độ xếp lịch.")) { StatusCode = 500 };
         }
     }
 
     /// <summary>
-    /// FE lấy kết quả lịch → server relay thẳng từ serverless
+    /// Lấy kết quả hoặc lý do thất bại đã lưu.
     /// </summary>
     [HttpGet("auto/{requestId}/schedule")]
     [Authorize(Roles = "admin, hod")]
@@ -176,50 +186,24 @@ public class ScheduleController : ControllerBase
             if (request == null)
                 return new JsonResult(new ApiResponse<string>(404, "Không tìm thấy request.")) { StatusCode = 404 };
 
+            if (!await CanViewScheduleRequestAsync(request))
+                return Forbid();
+
+            if (request.Status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase))
+                return new JsonResult(new ApiResponse<string>(409, ScheduleFailureReason.ToDisplayMessage(request.ErrorMessage))) { StatusCode = 409 };
+
             if (!string.IsNullOrWhiteSpace(request.ResultData))
             {
                 return Content(request.ResultData, "application/json");
             }
 
+            if (!request.Status.Equals(ScheduleEnum.COMPLETED.ToString(), StringComparison.OrdinalIgnoreCase))
+                return new JsonResult(new ApiResponse<string>(409, "Lịch chưa sẵn sàng hoặc job đang chạy.")) { StatusCode = 409 };
+
             if (request.ServerlessRequestId == null)
                 return new JsonResult(new ApiResponse<string>(404, "Không tìm thấy request hoặc chưa có serverless ID.")) { StatusCode = 404 };
 
-            if (!request.Status.Equals(ScheduleEnum.COMPLETED.ToString(), StringComparison.OrdinalIgnoreCase))
-            {
-                var progress = await _serverless.GetProgressAsync(request.ServerlessRequestId);
-                var status = progress.GetProperty("status").GetString() ?? string.Empty;
-
-                if (status.Equals(ScheduleEnum.COMPLETED.ToString(), StringComparison.OrdinalIgnoreCase))
-                {
-                    request.Status = ScheduleEnum.COMPLETED.ToString();
-                    request.ProgressPercent = 100;
-                    request.ErrorMessage = null;
-                    await _scheduleRequestRepo.UpdateAsync(request);
-                }
-                else if (status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase))
-                {
-                    var error = progress.TryGetProperty("error", out var e) ? e.GetString() : "Unknown error";
-                    request.Status = ScheduleEnum.FAILED.ToString();
-                    request.ErrorMessage = error;
-                    await _scheduleRequestRepo.UpdateAsync(request);
-                    return new JsonResult(new ApiResponse<string>(409, $"Xếp lịch thất bại: {error}")) { StatusCode = 409 };
-                }
-                else
-                {
-                    return new JsonResult(new ApiResponse<string>(409, "Lịch chưa sẵn sàng hoặc job đang chạy.")) { StatusCode = 409 };
-                }
-            }
-
-            try
-            {
-                var result = await _serverless.GetScheduleAsync(request.ServerlessRequestId);
-                return Ok(result);
-            }
-            catch (HttpRequestException ex) when (!string.IsNullOrWhiteSpace(request.ResultData))
-            {
-                _logger.LogWarning(ex, "Serverless schedule result unavailable for requestId: {ReqId}, fallback to persisted ResultData", requestId);
-                return Content(request.ResultData, "application/json");
-            }
+            return Ok(await _serverless.GetScheduleAsync(request.ServerlessRequestId));
         }
         catch (Exception ex)
         {
@@ -345,7 +329,9 @@ public class ScheduleController : ControllerBase
                     NumDays = r.NumDays,
                     ProgressPercent = r.ProgressPercent,
                     ServerlessRequestId = r.ServerlessRequestId,
-                    ErrorMessage = r.ErrorMessage,
+                    ErrorMessage = r.Status.Equals(ScheduleEnum.FAILED.ToString(), StringComparison.OrdinalIgnoreCase)
+                        ? ScheduleFailureReason.ForDisplay(r.ErrorMessage)
+                        : null,
                     CreatedAt = r.CreatedAt
                 }).ToList(),
                 Total = total,
@@ -396,5 +382,17 @@ public class ScheduleController : ControllerBase
         {
             return new JsonResult(new ApiResponse<string>(500, "Đã xảy ra lỗi trong quá trình xử lý yêu cầu.")) { StatusCode = 500 };
         }
+    }
+
+    private async Task<bool> CanViewScheduleRequestAsync(ScheduleRequest request)
+    {
+        if (User.IsInRole("admin"))
+            return true;
+
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return false;
+
+        var account = await _employeeRepository.GetEmployeeByIdAsync(userId);
+        return account?.Employee?.DepartmentId == request.DepartmentId;
     }
 }
